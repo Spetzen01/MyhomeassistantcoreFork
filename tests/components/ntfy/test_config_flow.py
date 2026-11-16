@@ -1,6 +1,7 @@
 """Test the ntfy config flow."""
 
 from datetime import UTC, datetime
+from types import MappingProxyType
 from typing import Any
 from unittest.mock import AsyncMock
 
@@ -861,6 +862,7 @@ async def test_topic_reconfigure_flow(hass: HomeAssistant) -> None:
 
 
 # GA3 Vertical slice
+@pytest.mark.usefixtures("mock_aiontfy")
 async def test_add_category_flow(hass: HomeAssistant) -> None:
     """Test add category subentry flow."""
     config_entry = MockConfigEntry(
@@ -905,18 +907,175 @@ async def test_add_category_flow(hass: HomeAssistant) -> None:
     subentry_id = list(config_entry.subentries)[0]
     assert config_entry.subentries == {
         subentry_id: ConfigSubentry(
-            data={
-                CONF_CATEGORY: "mycategory",
-                CONF_PRIORITY: ["5"],
-                CONF_TAGS: ["octopus", "+1"],
-                CONF_TITLE: "title",
-                CONF_MESSAGE: "triggered",
-            },
+            data=MappingProxyType(
+                {
+                    CONF_CATEGORY: "mycategory",
+                    CONF_PRIORITY: ["5"],
+                    CONF_TAGS: ["octopus", "+1"],
+                    CONF_TITLE: "title",
+                    CONF_MESSAGE: "triggered",
+                }
+            ),
             subentry_id=subentry_id,
             subentry_type=SUBENTRY_TYPE_CATEGORY,
             title="mycategory",
             unique_id="mycategory",
         )
+    }
+
+    await hass.async_block_till_done()
+
+
+@pytest.mark.usefixtures("mock_aiontfy")
+async def test_add_category_flow_invalid_category_and_custom_name(
+    hass: HomeAssistant,
+) -> None:
+    """Test invalid category error recovery and custom name."""
+    config_entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={CONF_URL: "https://ntfy.sh/", CONF_VERIFY_SSL: True, CONF_USERNAME: None},
+    )
+    config_entry.add_to_hass(hass)
+
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    result = await hass.config_entries.subentries.async_init(
+        (config_entry.entry_id, SUBENTRY_TYPE_CATEGORY),
+        context={"source": SOURCE_USER},
+    )
+
+    assert result["type"] is FlowResultType.MENU
+    assert result["step_id"] == "user"
+
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"],
+        {"next_step_id": "add_category"},
+    )
+
+    # Error triggers here
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"],
+        # Regex pattern does not allow for spaces or special characters.
+        user_input={
+            CONF_CATEGORY: "invalid category!",
+            SECTION_FILTER: {},
+        },
+    )
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"base": "invalid_category"}
+
+    # Assert that we can recover from an error
+    # Also covers the case of a custom category name unique to the category key.
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"],
+        user_input={
+            CONF_CATEGORY: "mycategory",
+            CONF_NAME: "Custom Category Title",
+            SECTION_FILTER: {},
+        },
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    subentry_id = list(config_entry.subentries)[0]
+    assert config_entry.subentries[subentry_id].title == "Custom Category Title"
+
+    await hass.async_block_till_done()
+
+
+@pytest.mark.usefixtures("mock_aiontfy")
+async def test_add_category_flow_already_configured(hass: HomeAssistant) -> None:
+    """Test aborting when unique_id already exists for a category."""
+    config_entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={CONF_URL: "https://ntfy.sh/", CONF_VERIFY_SSL: True, CONF_USERNAME: None},
+        subentries_data=[
+            {
+                "data": {CONF_CATEGORY: "mycategory"},
+                "subentry_type": SUBENTRY_TYPE_CATEGORY,
+                "title": "mycategory",
+                "unique_id": "mycategory",
+            }
+        ],
+    )
+    config_entry.add_to_hass(hass)
+
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    result = await hass.config_entries.subentries.async_init(
+        (config_entry.entry_id, SUBENTRY_TYPE_CATEGORY),
+        context={"source": SOURCE_USER},
+    )
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"],
+        {"next_step_id": "add_category"},
+    )
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"],
+        user_input={
+            CONF_CATEGORY: "mycategory",
+            SECTION_FILTER: {},
+        },
+    )
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+
+    await hass.async_block_till_done()
+
+
+@pytest.mark.usefixtures("mock_aiontfy")
+async def test_reconfigure_category_flow(hass: HomeAssistant) -> None:
+    """Test reconfiguring an existing category subentry."""
+    config_entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={CONF_URL: "https://ntfy.sh/", CONF_VERIFY_SSL: True, CONF_USERNAME: None},
+        subentries_data=[
+            {
+                "data": {
+                    CONF_CATEGORY: "mycategory",
+                    CONF_PRIORITY: ["5"],
+                    CONF_TAGS: ["octopus"],
+                    CONF_TITLE: "old title",
+                    CONF_MESSAGE: "old message",
+                },
+                "subentry_type": SUBENTRY_TYPE_CATEGORY,
+                "title": "mycategory",
+                "unique_id": "mycategory",
+            }
+        ],
+    )
+    config_entry.add_to_hass(hass)
+
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    subentry_id = list(config_entry.subentries)[0]
+    result = await config_entry.start_subentry_reconfigure_flow(hass, subentry_id)
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "reconfigure"
+    assert result["description_placeholders"] == {CONF_CATEGORY: "mycategory"}
+
+    result_new = await hass.config_entries.subentries.async_configure(
+        result["flow_id"],
+        user_input={
+            CONF_PRIORITY: ["3", "4"],
+            CONF_TAGS: ["warning"],
+            CONF_TITLE: "new title",
+            CONF_MESSAGE: "new message",
+        },
+    )
+
+    assert result_new["type"] is FlowResultType.ABORT
+    assert result_new["reason"] == "reconfigure_successful"
+    assert config_entry.subentries[subentry_id].data == {
+        CONF_CATEGORY: "mycategory",
+        CONF_PRIORITY: ["3", "4"],
+        CONF_TAGS: ["warning"],
+        CONF_TITLE: "new title",
+        CONF_MESSAGE: "new message",
     }
 
     await hass.async_block_till_done()
