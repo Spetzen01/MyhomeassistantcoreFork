@@ -24,6 +24,7 @@ from homeassistant.config_entries import (
     ConfigFlowResult,
     ConfigSubentryFlow,
     FlowType,
+    OptionsFlow, #GA4 
     SubentryFlowContext,
     SubentryFlowResult,
 )
@@ -48,6 +49,7 @@ from homeassistant.helpers.selector import (
 )
 
 from .const import (
+    CONF_CATEGORIES,
     CONF_CATEGORY,  ### GA3 Vertical slice ###
     CONF_MESSAGE,
     CONF_PRIORITY,
@@ -172,12 +174,15 @@ class NtfyConfigFlow(ConfigFlow, domain=DOMAIN):
         cls, config_entry: ConfigEntry
     ) -> dict[str, type[ConfigSubentryFlow]]:
         """Return subentries supported by this integration."""
-        # return {SUBENTRY_TYPE_TOPIC: TopicSubentryFlowHandler}
-        # GA3 VERTICAL SLICE
-        return {
-            "topic": TopicSubentryFlowHandler,
-            "category": CategorySubentryFlowHandler,
-        }
+        return {SUBENTRY_TYPE_TOPIC: TopicSubentryFlowHandler}
+
+    #GA4 Slice
+    @staticmethod
+    @callback
+    @override
+    def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
+        """Return the options flow for managing categories."""
+        return NtfyOptionsFlowHandler()
 
     @override
     async def async_step_user(
@@ -450,7 +455,7 @@ class TopicSubentryFlowHandler(ConfigSubentryFlow):
         return self.async_show_form(
             step_id="add_topic",
             data_schema=self.add_suggested_values_to_schema(
-                data_schema=STEP_USER_TOPIC_SCHEMA,
+                data_schema=self._build_topic_schema(include_topic_fields=True), #GA4 ------------------
                 suggested_values={CONF_TOPIC: topic},
             ),
         )
@@ -470,18 +475,28 @@ class TopicSubentryFlowHandler(ConfigSubentryFlow):
                     if existing_subentry.unique_id == user_input[CONF_TOPIC]:
                         return self.async_abort(reason="already_configured")
 
+                selected_cats = user_input.get(CONF_CATEGORIES, [])
+                self._register_new_categories(selected_cats)
                 return self.async_create_entry(
-                    title=user_input.get(CONF_NAME, user_input[CONF_TOPIC]),
+                    title=_format_topic_title(
+                        user_input[CONF_TOPIC],
+                        user_input.get(CONF_NAME),
+                        selected_cats,
+                    ),
                     data={
                         CONF_TOPIC: user_input[CONF_TOPIC],
+                        CONF_NAME: user_input.get(CONF_NAME),
+                        CONF_CATEGORIES: selected_cats,
                         **user_input[SECTION_FILTER],
                     },
                     unique_id=user_input[CONF_TOPIC],
                 )
+
         return self.async_show_form(
             step_id="add_topic",
             data_schema=self.add_suggested_values_to_schema(
-                data_schema=STEP_USER_TOPIC_SCHEMA, suggested_values=user_input
+                data_schema=self._build_topic_schema(include_topic_fields=True),
+                suggested_values=user_input,
             ),
             errors=errors,
         )
@@ -495,25 +510,71 @@ class TopicSubentryFlowHandler(ConfigSubentryFlow):
         subentry_data = entry.subentries[subentry.subentry_id].data
 
         if user_input is not None:
+            selected_cats = user_input.get(CONF_CATEGORIES, [])
+            self._register_new_categories(selected_cats)
             return self.async_update_and_abort(
-                entry=entry,
-                subentry=subentry,
-                data_updates={
-                    CONF_PRIORITY: user_input.get(CONF_PRIORITY),
-                    CONF_TAGS: user_input.get(CONF_TAGS),
-                    CONF_TITLE: user_input.get(CONF_TITLE),
-                    CONF_MESSAGE: user_input.get(CONF_MESSAGE),
-                },
+                entry,
+                subentry,
+                title=_format_topic_title(
+                    subentry_data[CONF_TOPIC],
+                    subentry_data.get(CONF_NAME),
+                    selected_cats,
+                ),
+                data_updates={**subentry_data, **user_input},
             )
 
         return self.async_show_form(
             step_id="reconfigure",
             data_schema=self.add_suggested_values_to_schema(
-                data_schema=TOPIC_FILTER_SCHEMA,
+                data_schema=self._build_topic_schema(include_topic_fields=False),
                 suggested_values=subentry_data,
             ),
             description_placeholders={CONF_TOPIC: subentry_data[CONF_TOPIC]},
         )
+    
+    def _build_topic_schema(self, include_topic_fields: bool) -> probatio.Schema:
+        """Build topic schema with searchable category selector."""
+        entry = self._get_entry()
+        existing_categories = sorted(entry.options.get(CONF_CATEGORIES, []))
+
+        category_field = {
+            probatio.Optional(CONF_CATEGORIES, default=[]): SelectSelector(
+                SelectSelectorConfig(
+                    options=existing_categories,
+                    multiple=True,
+                    custom_value=True,
+                    mode=SelectSelectorMode.DROPDOWN,
+                )
+            )
+        }
+
+        if not include_topic_fields:
+            return probatio.Schema(
+                {**category_field, **TOPIC_FILTER_SCHEMA.schema}
+            )
+
+        return probatio.Schema(
+            {
+                probatio.Required(CONF_TOPIC): str,
+                # pylint: disable-next=home-assistant-config-flow-name-field
+                probatio.Optional(CONF_NAME): str,
+                **category_field,
+                probatio.Required(SECTION_FILTER): data_entry_flow.section(
+                    TOPIC_FILTER_SCHEMA,
+                    {"collapsed": True},
+                ),
+            }
+        )
+
+    def _register_new_categories(self, selected: list[str]) -> None:
+        """Persist any newly typed categories into config_entry.options."""
+        entry = self._get_entry()
+        known = set(entry.options.get(CONF_CATEGORIES, []))
+        if not set(selected).issubset(known):
+            merged = sorted(known.union(selected))
+            self.hass.config_entries.async_update_entry(
+                entry, options={**entry.options, CONF_CATEGORIES: merged}
+            )
 
 
 # GROUP ASSIGNMENT 3 VERTICAL SLICE
@@ -554,95 +615,146 @@ STEP_USER_CATEGORY_SCHEMA = probatio.Schema(
 
 RE_CATEGORY = re.compile("^[-_a-zA-Z0-9]{1,64}$")
 
+def _format_topic_title(
+    topic: str, name: str | None, categories: list[str]
+) -> str:
+    """Format topic display title with attached categories."""
+    base = name or topic
+    if categories:
+        return f"{base} [{', '.join(categories)}]"
+    return base
 
-class CategorySubentryFlowHandler(ConfigSubentryFlow):
-    """Handle subentry flow for adding and modifying a category."""
 
-    async def async_step_user(
+class NtfyOptionsFlowHandler(OptionsFlow):
+    """Handle options flow for managing categories."""
+
+    async def async_step_init(
         self, user_input: dict[str, Any] | None = None
-    ) -> SubentryFlowResult:
-        """User flow to add a new category."""
-
+    ) -> ConfigFlowResult:
+        """Show the category management menu."""
         return self.async_show_menu(
-            step_id="user",
-            menu_options=["add_category", "generate_category"],
+            step_id="init",
+            menu_options=["add_category", "rename_category", "delete_category"],
         )
-
-    # WE DO NOT NEED GENERATE CATEGORY (RANDOM GENERATION)
-    # async def async_step_generate_category(
-    #     self, user_input: dict[str, Any] | None = None
-    # ) -> SubentryFlowResult:
-    #     """User flow to add a new category."""
-    #     category = "".join(
-    #         random.choices(
-    #             string.ascii_lowercase + string.ascii_uppercase + string.digits,
-    #             k=16,
-    #         )
-    #     )
-    #     return self.async_show_form(
-    #         step_id="add_category",
-    #         data_schema=self.add_suggested_values_to_schema(
-    #             data_schema=STEP_USER_CATEGORY_SCHEMA,
-    #             suggested_values={CONF_CATEGORY: category},
-    #         ),
-    #     )
 
     async def async_step_add_category(
         self, user_input: dict[str, Any] | None = None
-    ) -> SubentryFlowResult:
-        """User flow to add a new category."""
-        config_entry = self._get_entry()
+    ) -> ConfigFlowResult:
+        """Add a new category."""
         errors: dict[str, str] = {}
+        categories: list[str] = list(self.config_entry.options.get(CONF_CATEGORIES, []))
 
         if user_input is not None:
-            if not RE_CATEGORY.match(user_input[CONF_CATEGORY]):
+            new_cat = user_input[CONF_CATEGORY].strip()
+            if not new_cat:
                 errors["base"] = "invalid_category"
+            elif new_cat in categories:
+                errors["base"] = "already_configured"
             else:
-                for existing_subentry in config_entry.subentries.values():
-                    if existing_subentry.unique_id == user_input[CONF_CATEGORY]:
-                        return self.async_abort(reason="already_configured")
-
+                categories.append(new_cat)
                 return self.async_create_entry(
-                    title=user_input.get(CONF_NAME, user_input[CONF_CATEGORY]),
-                    data={
-                        CONF_CATEGORY: user_input[CONF_CATEGORY],
-                        **user_input[SECTION_FILTER],
-                    },
-                    unique_id=user_input[CONF_CATEGORY],
+                    title="", data={CONF_CATEGORIES: sorted(categories)}
                 )
+
         return self.async_show_form(
             step_id="add_category",
-            data_schema=self.add_suggested_values_to_schema(
-                data_schema=STEP_USER_CATEGORY_SCHEMA, suggested_values=user_input
+            data_schema=probatio.Schema({probatio.Required(CONF_CATEGORY): str}),
+            errors=errors,
+        )
+
+    async def async_step_rename_category(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Rename an existing category and update attached topics."""
+        categories: list[str] = list(self.config_entry.options.get(CONF_CATEGORIES, []))
+        if not categories:
+            return self.async_abort(reason="no_categories")
+
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            old_cat = user_input["old_category"]
+            new_cat = user_input["new_category"].strip()
+            if not new_cat:
+                errors["base"] = "invalid_category"
+            elif new_cat in categories and new_cat != old_cat:
+                errors["base"] = "already_configured"
+            else:
+                updated_cats = sorted(
+                    new_cat if c == old_cat else c for c in categories
+                )
+                self._sync_subentry_categories(old_cat, new_cat)
+                return self.async_create_entry(
+                    title="", data={CONF_CATEGORIES: updated_cats}
+                )
+
+        return self.async_show_form(
+            step_id="rename_category",
+            data_schema=probatio.Schema(
+                {
+                    probatio.Required("old_category"): SelectSelector(
+                        SelectSelectorConfig(
+                            options=categories, mode=SelectSelectorMode.DROPDOWN
+                        )
+                    ),
+                    probatio.Required("new_category"): str,
+                }
             ),
             errors=errors,
         )
 
-    async def async_step_reconfigure(
+    async def async_step_delete_category(
         self, user_input: dict[str, Any] | None = None
-    ) -> SubentryFlowResult:
-        """Reconfigure flow to modify an existing category."""
-        entry = self._get_entry()
-        subentry = self._get_reconfigure_subentry()
-        subentry_data = entry.subentries[subentry.subentry_id].data
+    ) -> ConfigFlowResult:
+        """Delete one or more categories and detach them from topics."""
+        categories: list[str] = list(self.config_entry.options.get(CONF_CATEGORIES, []))
+        if not categories:
+            return self.async_abort(reason="no_categories")
 
         if user_input is not None:
-            return self.async_update_and_abort(
-                entry=entry,
-                subentry=subentry,
-                data_updates={
-                    CONF_PRIORITY: user_input.get(CONF_PRIORITY),
-                    CONF_TAGS: user_input.get(CONF_TAGS),
-                    CONF_TITLE: user_input.get(CONF_TITLE),
-                    CONF_MESSAGE: user_input.get(CONF_MESSAGE),
-                },
+            to_delete = set(user_input[CONF_CATEGORIES])
+            remaining = [c for c in categories if c not in to_delete]
+            for old_cat in to_delete:
+                self._sync_subentry_categories(old_cat, None)
+            return self.async_create_entry(
+                title="", data={CONF_CATEGORIES: remaining}
             )
 
         return self.async_show_form(
-            step_id="reconfigure",
-            data_schema=self.add_suggested_values_to_schema(
-                data_schema=CATEGORY_FILTER_SCHEMA,
-                suggested_values=subentry_data,
+            step_id="delete_category",
+            data_schema=probatio.Schema(
+                {
+                    probatio.Required(CONF_CATEGORIES): SelectSelector(
+                        SelectSelectorConfig(
+                            options=categories,
+                            multiple=True,
+                            mode=SelectSelectorMode.DROPDOWN,
+                        )
+                    )
+                }
             ),
-            description_placeholders={CONF_CATEGORY: subentry_data[CONF_CATEGORY]},
         )
+
+    def _sync_subentry_categories(
+        self, old_cat: str, new_cat: str | None
+    ) -> None:
+        """Update or remove a category across all topic subentries."""
+        for subentry in self.config_entry.subentries.values():
+            sub_cats: list[str] = list(subentry.data.get(CONF_CATEGORIES, []))
+            if old_cat not in sub_cats:
+                continue
+            updated = [
+                c
+                for c in (new_cat if c == old_cat else c for c in sub_cats)
+                if c is not None
+            ]
+            # Deduplicate while preserving order
+            deduped = list(dict.fromkeys(updated))
+            new_data = {**subentry.data, CONF_CATEGORIES: deduped}
+            new_title = _format_topic_title(
+                subentry.data[CONF_TOPIC],
+                subentry.data.get(CONF_NAME),
+                deduped,
+            )
+            self.hass.config_entries.async_update_subentry(
+                self.config_entry, subentry, data=new_data, title=new_title
+            )

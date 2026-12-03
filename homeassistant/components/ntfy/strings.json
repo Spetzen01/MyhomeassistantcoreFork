@@ -100,7 +100,8 @@
         "add_topic": {
           "data": {
             "name": "Display name",
-            "topic": "[%key:component::ntfy::common::topic%]"
+            "topic": "[%key:component::ntfy::common::topic%]",
+            "categories": "Categories"
           },
           "data_description": {
             "name": "Set an alternative name to display instead of the topic name. This helps identify topics with complex or hard-to-read names more easily.",
@@ -132,7 +133,8 @@
             "filter_message": "[%key:component::ntfy::config_subentries::topic::step::add_topic::sections::filter::data::filter_message%]",
             "filter_priority": "[%key:component::ntfy::config_subentries::topic::step::add_topic::sections::filter::data::filter_priority%]",
             "filter_tags": "[%key:component::ntfy::config_subentries::topic::step::add_topic::sections::filter::data::filter_tags%]",
-            "filter_title": "[%key:component::ntfy::config_subentries::topic::step::add_topic::sections::filter::data::filter_title%]"
+            "filter_title": "[%key:component::ntfy::config_subentries::topic::step::add_topic::sections::filter::data::filter_title%]",
+            "categories": "Categories"
           },
           "data_description": {
             "filter_message": "[%key:component::ntfy::config_subentries::topic::step::add_topic::sections::filter::data_description::filter_message%]",
@@ -152,36 +154,43 @@
           "title": "[%key:component::ntfy::common::topic%]"
         }
       }
+    }
+  },
+  "options": {
+    "abort": {
+      "no_categories": "No categories have been created yet."
     },
-    "category": {
-      "abort": {
-        "already_configured": "Category is already configured"
-      },
-      "entry_type": "[%key:component::ntfy::common::category%]",
-      "error": {
-        "cannot_connect": "[%key:common::config_flow::error::cannot_connect%]",
-        "invalid_category": "Invalid category. Only letters, numbers, underscores, or dashes allowed.",
-        "publish_forbidden": "Publishing to this category is forbidden",
-        "unknown": "[%key:common::config_flow::error::unknown%]"
-      },
-      "initiate_flow": {
-        "user": "Add category"
-      },
-      "step": {
-        "add_category": {
-          "data": {
-            "name": "Display name",
-            "category": "[%key:component::ntfy::common::category%]"
-          },
-
-          "title": "[%key:component::ntfy::common::category%]"
+    "error": {
+      "already_configured": "Category already exists.",
+      "invalid_category": "Category name cannot be empty."
+    },
+    "step": {
+      "init": {
+        "menu_options": {
+          "add_category": "Add category",
+          "rename_category": "Rename category",
+          "delete_category": "Delete category"
         },
-        "user": {
-          "menu_options": {
-            "add_category": "Enter category"
-          },
-          "title": "[%key:component::ntfy::common::category%]"
-        }
+        "title": "Manage categories"
+      },
+      "add_category": {
+        "data": {
+          "category": "Category name"
+        },
+        "title": "Add category"
+      },
+      "rename_category": {
+        "data": {
+          "old_category": "Category to rename",
+          "new_category": "New category name"
+        },
+        "title": "Rename category"
+      },
+      "delete_category": {
+        "data": {
+          "categories": "Categories to delete"
+        },
+        "title": "Delete categories"
       }
     }
   },
