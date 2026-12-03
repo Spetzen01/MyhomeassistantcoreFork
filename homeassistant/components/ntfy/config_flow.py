@@ -24,7 +24,7 @@ from homeassistant.config_entries import (
     ConfigFlowResult,
     ConfigSubentryFlow,
     FlowType,
-    OptionsFlow, #GA4 
+    OptionsFlow,  # GA4
     SubentryFlowContext,
     SubentryFlowResult,
 )
@@ -50,7 +50,6 @@ from homeassistant.helpers.selector import (
 
 from .const import (
     CONF_CATEGORIES,
-    CONF_CATEGORY,  ### GA3 Vertical slice ###
     CONF_MESSAGE,
     CONF_PRIORITY,
     CONF_TAGS,
@@ -176,7 +175,7 @@ class NtfyConfigFlow(ConfigFlow, domain=DOMAIN):
         """Return subentries supported by this integration."""
         return {SUBENTRY_TYPE_TOPIC: TopicSubentryFlowHandler}
 
-    #GA4 Slice
+    # GA4 Slice
     @staticmethod
     @callback
     @override
@@ -455,7 +454,9 @@ class TopicSubentryFlowHandler(ConfigSubentryFlow):
         return self.async_show_form(
             step_id="add_topic",
             data_schema=self.add_suggested_values_to_schema(
-                data_schema=self._build_topic_schema(include_topic_fields=True), #GA4 ------------------
+                data_schema=self._build_topic_schema(
+                    include_topic_fields=True
+                ),  # GA4 ------------------
                 suggested_values={CONF_TOPIC: topic},
             ),
         )
@@ -531,7 +532,7 @@ class TopicSubentryFlowHandler(ConfigSubentryFlow):
             ),
             description_placeholders={CONF_TOPIC: subentry_data[CONF_TOPIC]},
         )
-    
+
     def _build_topic_schema(self, include_topic_fields: bool) -> probatio.Schema:
         """Build topic schema with searchable category selector."""
         entry = self._get_entry()
@@ -549,9 +550,7 @@ class TopicSubentryFlowHandler(ConfigSubentryFlow):
         }
 
         if not include_topic_fields:
-            return probatio.Schema(
-                {**category_field, **TOPIC_FILTER_SCHEMA.schema}
-            )
+            return probatio.Schema({**category_field, **TOPIC_FILTER_SCHEMA.schema})
 
         return probatio.Schema(
             {
@@ -577,47 +576,10 @@ class TopicSubentryFlowHandler(ConfigSubentryFlow):
             )
 
 
-# GROUP ASSIGNMENT 3 VERTICAL SLICE
-CATEGORY_FILTER_SCHEMA = probatio.Schema(
-    {
-        probatio.Optional(CONF_PRIORITY): SelectSelector(
-            SelectSelectorConfig(
-                multiple=True,
-                options=["5", "4", "3", "2", "1"],
-                mode=SelectSelectorMode.DROPDOWN,
-                translation_key="priority",
-            )
-        ),
-        probatio.Optional(CONF_TAGS): TextSelector(
-            TextSelectorConfig(
-                type=TextSelectorType.TEXT,
-                multiple=True,
-            ),
-        ),
-        probatio.Optional(CONF_TITLE): str,
-        probatio.Optional(CONF_MESSAGE): str,
-    }
-)
-
-
-STEP_USER_CATEGORY_SCHEMA = probatio.Schema(
-    {
-        probatio.Required(CONF_CATEGORY): str,
-        # Name field is no longer allowed in config flow schemas
-        # pylint: disable-next=home-assistant-config-flow-name-field
-        probatio.Optional(CONF_NAME): str,
-        probatio.Required(SECTION_FILTER): data_entry_flow.section(
-            CATEGORY_FILTER_SCHEMA,
-            {"collapsed": True},
-        ),
-    }
-)
-
 RE_CATEGORY = re.compile("^[-_a-zA-Z0-9]{1,64}$")
 
-def _format_topic_title(
-    topic: str, name: str | None, categories: list[str]
-) -> str:
+
+def _format_topic_title(topic: str, name: str | None, categories: list[str]) -> str:
     """Format topic display title with attached categories."""
     base = name or topic
     if categories:
@@ -645,7 +607,7 @@ class NtfyOptionsFlowHandler(OptionsFlow):
         categories: list[str] = list(self.config_entry.options.get(CONF_CATEGORIES, []))
 
         if user_input is not None:
-            new_cat = user_input[CONF_CATEGORY].strip()
+            new_cat = user_input["category"].strip()
             if not new_cat:
                 errors["base"] = "invalid_category"
             elif new_cat in categories:
@@ -658,7 +620,7 @@ class NtfyOptionsFlowHandler(OptionsFlow):
 
         return self.async_show_form(
             step_id="add_category",
-            data_schema=probatio.Schema({probatio.Required(CONF_CATEGORY): str}),
+            data_schema=probatio.Schema({probatio.Required("category"): str}),
             errors=errors,
         )
 
@@ -715,9 +677,7 @@ class NtfyOptionsFlowHandler(OptionsFlow):
             remaining = [c for c in categories if c not in to_delete]
             for old_cat in to_delete:
                 self._sync_subentry_categories(old_cat, None)
-            return self.async_create_entry(
-                title="", data={CONF_CATEGORIES: remaining}
-            )
+            return self.async_create_entry(title="", data={CONF_CATEGORIES: remaining})
 
         return self.async_show_form(
             step_id="delete_category",
@@ -734,9 +694,7 @@ class NtfyOptionsFlowHandler(OptionsFlow):
             ),
         )
 
-    def _sync_subentry_categories(
-        self, old_cat: str, new_cat: str | None
-    ) -> None:
+    def _sync_subentry_categories(self, old_cat: str, new_cat: str | None) -> None:
         """Update or remove a category across all topic subentries."""
         for subentry in self.config_entry.subentries.values():
             sub_cats: list[str] = list(subentry.data.get(CONF_CATEGORIES, []))
