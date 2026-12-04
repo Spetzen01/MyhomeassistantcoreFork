@@ -1,4 +1,4 @@
-# GA4: Category module with implementation for category behaviour
+"""GA4: Category module with implementation for category behaviour."""
 
 from collections.abc import Mapping
 
@@ -17,28 +17,28 @@ CATEGORY_SEPARATOR_OPEN = "["
 CATEGORY_SEPARATOR_CLOSE = "] "
 
 
-# Remove tralining and leading spaced from a user added category, empty becomes None
 def clean_category(value: str | None) -> str | None:
+    """Remove tralining and leading spaced from a user added category, empty becomes None."""
     return (value or "").strip() or None
 
 
-# Return the category of a topic subentry
 def get_category(subentry: ConfigSubentry) -> str | None:
+    """Return the category of a topic subentry."""
     return clean_category(subentry.data.get(CONF_CATEGORY))
 
 
-# Return the distinct categories already in use, sorted
 def existing_categories(subentries: Mapping[str, ConfigSubentry]) -> list[str]:
+    """Return the distinct categories already in use, sorted."""
     return sorted(
         {category for sub in subentries.values() if (category := get_category(sub))},
         key=str.casefold,
     )
 
 
-# Return name prefixed with category, replacing a previous category
 def apply_category(
     name: str, category: str | None, old_category: str | None = None
 ) -> str:
+    """Return name prefixed with category, replacing a previous category."""
     if old_category:
         name = name.removeprefix(
             f"{CATEGORY_SEPARATOR_OPEN}{old_category}{CATEGORY_SEPARATOR_CLOSE}"
@@ -50,8 +50,8 @@ def apply_category(
     )
 
 
-# Return the schema field for picking an existing or entering a new category
 def category_field(categories: list[str]) -> dict[probatio.Optional, SelectSelector]:
+    """Return the schema field for picking an existing or entering a new category."""
     return {
         probatio.Optional(CONF_CATEGORY): SelectSelector(
             SelectSelectorConfig(

@@ -6,8 +6,9 @@ from typing import Final
 DOMAIN = "ntfy"
 DEFAULT_URL: Final = "https://ntfy.sh/"
 
+"""GA4 add CONF_CATEGORY string."""
 CONF_TOPIC = "topic"
-CONF_CATEGORY = "category"  # GA4 add category string
+CONF_CATEGORY = "category"
 CONF_PRIORITY = "filter_priority"
 CONF_TITLE = "filter_title"
 CONF_MESSAGE = "filter_message"
