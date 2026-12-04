@@ -2,8 +2,7 @@
   "common": {
     "add_topic_description": "Set up a topic for notifications.",
     "sequence_id": "Sequence ID",
-    "topic": "Topic",
-    "category": "Category"
+    "topic": "Topic"
   },
   "config": {
     "abort": {
@@ -99,10 +98,12 @@
       "step": {
         "add_topic": {
           "data": {
+            "category": "Category",
             "name": "Display name",
             "topic": "[%key:component::ntfy::common::topic%]"
           },
           "data_description": {
+            "category": "Optional. Group topics by category, e.g. Alerts or Family. The category is shown as a prefix in the topic's name so you can search and sort by it. Pick an existing category or type a new one.",
             "name": "Set an alternative name to display instead of the topic name. This helps identify topics with complex or hard-to-read names more easily.",
             "topic": "Enter the name of the topic you want to use for notifications. Topics may not be password-protected, so choose a name that's not easy to guess."
           },
@@ -129,12 +130,14 @@
         },
         "reconfigure": {
           "data": {
+            "category": "[%key:component::ntfy::config_subentries::topic::step::add_topic::data::category%]",
             "filter_message": "[%key:component::ntfy::config_subentries::topic::step::add_topic::sections::filter::data::filter_message%]",
             "filter_priority": "[%key:component::ntfy::config_subentries::topic::step::add_topic::sections::filter::data::filter_priority%]",
             "filter_tags": "[%key:component::ntfy::config_subentries::topic::step::add_topic::sections::filter::data::filter_tags%]",
             "filter_title": "[%key:component::ntfy::config_subentries::topic::step::add_topic::sections::filter::data::filter_title%]"
           },
           "data_description": {
+            "category": "[%key:component::ntfy::config_subentries::topic::step::add_topic::data_description::category%]",
             "filter_message": "[%key:component::ntfy::config_subentries::topic::step::add_topic::sections::filter::data_description::filter_message%]",
             "filter_priority": "[%key:component::ntfy::config_subentries::topic::step::add_topic::sections::filter::data_description::filter_priority%]",
             "filter_tags": "[%key:component::ntfy::config_subentries::topic::step::add_topic::sections::filter::data_description::filter_tags%]",
@@ -150,37 +153,6 @@
             "generate_topic": "Generate topic name"
           },
           "title": "[%key:component::ntfy::common::topic%]"
-        }
-      }
-    },
-    "category": {
-      "abort": {
-        "already_configured": "Category is already configured"
-      },
-      "entry_type": "[%key:component::ntfy::common::category%]",
-      "error": {
-        "cannot_connect": "[%key:common::config_flow::error::cannot_connect%]",
-        "invalid_category": "Invalid category. Only letters, numbers, underscores, or dashes allowed.",
-        "publish_forbidden": "Publishing to this category is forbidden",
-        "unknown": "[%key:common::config_flow::error::unknown%]"
-      },
-      "initiate_flow": {
-        "user": "Add category"
-      },
-      "step": {
-        "add_category": {
-          "data": {
-            "name": "Display name",
-            "category": "[%key:component::ntfy::common::category%]"
-          },
-
-          "title": "[%key:component::ntfy::common::category%]"
-        },
-        "user": {
-          "menu_options": {
-            "add_category": "Enter category"
-          },
-          "title": "[%key:component::ntfy::common::category%]"
         }
       }
     }
@@ -207,8 +179,7 @@
           "tags": { "name": "Tags" },
           "time": { "name": "Time" },
           "title": { "name": "Title" },
-          "topic": { "name": "[%key:component::ntfy::common::topic%]" },
-          "category": { "name": "[%key:component::ntfy::common::category%]" }
+          "topic": { "name": "[%key:component::ntfy::common::topic%]" }
         }
       }
     },
@@ -347,12 +318,12 @@
       "fix_flow": {
         "step": {
           "confirm": {
-            "description": "The topic **{topic}** is protected and requires authentication to subscribe.\n\nTo resolve this issue, you have two options:\n\n1. **Reconfigure the ntfy integration**\nAdd a username and password that has permission to access this topic.\n\n2. **Deactivate the event entity**\nThis will stop Home Assistant from subscribing to the topic.\nClick **Submit** to deactivate the entity.",
-            "title": "Topic {topic} is protected"
+            "description": "The topic **{topic}** on **{name}** is protected and requires authentication to subscribe.\n\nTo resolve this issue, you have two options:\n\n1. **Reconfigure the ntfy integration**\nAdd a username and password that has permission to access this topic.\n\n2. **Deactivate the event entity**\nThis will stop Home Assistant from subscribing to the topic.\nSelect **Submit** to deactivate the entity.",
+            "title": "Topic {topic} on {name} is protected"
           }
         }
       },
-      "title": "Subscription failed: Topic {topic} is protected"
+      "title": "Subscription failed: Topic {topic} on {name} is protected"
     }
   },
   "selector": {
@@ -443,7 +414,7 @@
           "name": "Attachment URL"
         },
         "attach_file": {
-          "description": "Attach images or other files by uploading from a local file, camera, or image media source. When selecting a camera entity, a snapshot of the current view will be captured and attached to the notification.",
+          "description": "Attach images or other files by uploading from a local file, camera, text-to-speech, or image media source. When selecting a camera entity, a snapshot of the current view will be captured and attached to the notification.",
           "name": "Attach local file"
         },
         "call": {

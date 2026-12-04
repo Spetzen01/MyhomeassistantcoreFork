@@ -2,8 +2,8 @@
 
 from collections.abc import Mapping
 import logging
-import random
 import re
+import secrets
 import string
 from typing import TYPE_CHECKING, Any, override
 
@@ -19,7 +19,6 @@ from yarl import URL
 from homeassistant import data_entry_flow
 from homeassistant.config_entries import (
     SOURCE_USER,
-    ConfigEntry,
     ConfigFlow,
     ConfigFlowResult,
     ConfigSubentryFlow,
@@ -47,8 +46,18 @@ from homeassistant.helpers.selector import (
     TextSelectorType,
 )
 
+# GA4: import category module methods
+from .category import (
+    apply_category,
+    category_field,
+    clean_category,
+    existing_categories,
+    get_category,
+)
+
+# GA4: import CONF_CATEGORY string
 from .const import (
-    CONF_CATEGORY,  ### GA3 Vertical slice ###
+    CONF_CATEGORY,
     CONF_MESSAGE,
     CONF_PRIORITY,
     CONF_TAGS,
@@ -60,6 +69,7 @@ from .const import (
     SECTION_FILTER,
     SUBENTRY_TYPE_TOPIC,
 )
+from .coordinator import NtfyConfigEntry
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -81,7 +91,7 @@ STEP_USER_DATA_SCHEMA = probatio.Schema(
                             autocomplete="username",
                         ),
                     ),
-                    probatio.Optional(CONF_PASSWORD): TextSelector(
+                    probatio.Optional(probatio.Secret(CONF_PASSWORD)): TextSelector(
                         TextSelectorConfig(
                             type=TextSelectorType.PASSWORD,
                             autocomplete="current-password",
@@ -96,13 +106,15 @@ STEP_USER_DATA_SCHEMA = probatio.Schema(
 
 STEP_REAUTH_DATA_SCHEMA = probatio.Schema(
     {
-        probatio.Exclusive(CONF_PASSWORD, ATTR_CREDENTIALS): TextSelector(
+        probatio.Exclusive(
+            probatio.Secret(CONF_PASSWORD), ATTR_CREDENTIALS
+        ): TextSelector(
             TextSelectorConfig(
                 type=TextSelectorType.PASSWORD,
                 autocomplete="current-password",
             ),
         ),
-        probatio.Exclusive(CONF_TOKEN, ATTR_CREDENTIALS): str,
+        probatio.Exclusive(probatio.Secret(CONF_TOKEN), ATTR_CREDENTIALS): str,
     }
 )
 
@@ -114,13 +126,13 @@ STEP_RECONFIGURE_DATA_SCHEMA = probatio.Schema(
                 autocomplete="username",
             ),
         ),
-        probatio.Optional(CONF_PASSWORD, default=""): TextSelector(
+        probatio.Optional(probatio.Secret(CONF_PASSWORD), default=""): TextSelector(
             TextSelectorConfig(
                 type=TextSelectorType.PASSWORD,
                 autocomplete="current-password",
             ),
         ),
-        probatio.Exclusive(CONF_TOKEN, ATTR_CREDENTIALS): str,
+        probatio.Exclusive(probatio.Secret(CONF_TOKEN), ATTR_CREDENTIALS): str,
     }
 )
 
@@ -169,15 +181,10 @@ class NtfyConfigFlow(ConfigFlow, domain=DOMAIN):
     @callback
     @override
     def async_get_supported_subentry_types(
-        cls, config_entry: ConfigEntry
+        cls, config_entry: NtfyConfigEntry
     ) -> dict[str, type[ConfigSubentryFlow]]:
         """Return subentries supported by this integration."""
-        # return {SUBENTRY_TYPE_TOPIC: TopicSubentryFlowHandler}
-        # GA3 VERTICAL SLICE
-        return {
-            "topic": TopicSubentryFlowHandler,
-            "category": CategorySubentryFlowHandler,
-        }
+        return {SUBENTRY_TYPE_TOPIC: TopicSubentryFlowHandler}
 
     @override
     async def async_step_user(
@@ -308,7 +315,7 @@ class NtfyConfigFlow(ConfigFlow, domain=DOMAIN):
                     return self.async_abort(
                         reason="account_mismatch",
                         description_placeholders={
-                            CONF_USERNAME: entry.data[CONF_USERNAME],
+                            "username": entry.data[CONF_USERNAME],
                             "wrong_username": account.username,
                         },
                     )
@@ -323,7 +330,7 @@ class NtfyConfigFlow(ConfigFlow, domain=DOMAIN):
                 data_schema=STEP_REAUTH_DATA_SCHEMA, suggested_values=user_input
             ),
             errors=errors,
-            description_placeholders={CONF_USERNAME: entry.data[CONF_USERNAME]},
+            description_placeholders={"username": entry.data[CONF_USERNAME]},
         )
 
     async def async_step_reconfigure(
@@ -370,7 +377,7 @@ class NtfyConfigFlow(ConfigFlow, domain=DOMAIN):
                         return self.async_abort(
                             reason="account_mismatch",
                             description_placeholders={
-                                CONF_USERNAME: entry.data[CONF_USERNAME],
+                                "username": entry.data[CONF_USERNAME],
                                 "wrong_username": account.username,
                             },
                         )
@@ -393,6 +400,7 @@ class NtfyConfigFlow(ConfigFlow, domain=DOMAIN):
                     },
                 )
         if entry.data[CONF_USERNAME]:
+            # pylint: disable-next=home-assistant-step_id-match-method
             return self.async_show_form(
                 step_id="reconfigure_user",
                 data_schema=self.add_suggested_values_to_schema(
@@ -401,8 +409,8 @@ class NtfyConfigFlow(ConfigFlow, domain=DOMAIN):
                 ),
                 errors=errors,
                 description_placeholders={
-                    CONF_NAME: entry.title,
-                    CONF_USERNAME: entry.data[CONF_USERNAME],
+                    "name": entry.title,
+                    "username": entry.data[CONF_USERNAME],
                 },
             )
 
@@ -413,7 +421,7 @@ class NtfyConfigFlow(ConfigFlow, domain=DOMAIN):
                 suggested_values=user_input,
             ),
             errors=errors,
-            description_placeholders={CONF_NAME: entry.title},
+            description_placeholders={"name": entry.title},
         )
 
     async def async_step_reconfigure_user(
@@ -426,6 +434,14 @@ class NtfyConfigFlow(ConfigFlow, domain=DOMAIN):
 
 class TopicSubentryFlowHandler(ConfigSubentryFlow):
     """Handle subentry flow for adding and modifying a topic."""
+
+    # GA4: Return the add topic schema including the category field
+    def _topic_schema(self) -> probatio.Schema:
+        return STEP_USER_TOPIC_SCHEMA.extend(self._category_field())
+
+    # GA4: Return the category field, suggesting categories already in use
+    def _category_field(self) -> dict[probatio.Optional, Any]:
+        return category_field(existing_categories(self._get_entry().subentries))
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
@@ -442,15 +458,14 @@ class TopicSubentryFlowHandler(ConfigSubentryFlow):
     ) -> SubentryFlowResult:
         """User flow to add a new topic."""
         topic = "".join(
-            random.choices(
-                string.ascii_lowercase + string.ascii_uppercase + string.digits,
-                k=16,
-            )
+            secrets.choice(string.ascii_letters + string.digits) for _ in range(16)
         )
+        # pylint: disable-next=home-assistant-step_id-match-method
         return self.async_show_form(
             step_id="add_topic",
             data_schema=self.add_suggested_values_to_schema(
-                data_schema=STEP_USER_TOPIC_SCHEMA,
+                # GA4: use new topic_schema
+                data_schema=self._topic_schema(),
                 suggested_values={CONF_TOPIC: topic},
             ),
         )
@@ -470,10 +485,17 @@ class TopicSubentryFlowHandler(ConfigSubentryFlow):
                     if existing_subentry.unique_id == user_input[CONF_TOPIC]:
                         return self.async_abort(reason="already_configured")
 
+                # GA4: store category from user input
+                category = clean_category(user_input.get(CONF_CATEGORY))
                 return self.async_create_entry(
-                    title=user_input.get(CONF_NAME, user_input[CONF_TOPIC]),
+                    # GA4: apply category to topic name
+                    title=apply_category(
+                        user_input.get(CONF_NAME, user_input[CONF_TOPIC]), category
+                    ),
+                    # GA4: add category to to data fields
                     data={
                         CONF_TOPIC: user_input[CONF_TOPIC],
+                        CONF_CATEGORY: category,
                         **user_input[SECTION_FILTER],
                     },
                     unique_id=user_input[CONF_TOPIC],
@@ -481,7 +503,9 @@ class TopicSubentryFlowHandler(ConfigSubentryFlow):
         return self.async_show_form(
             step_id="add_topic",
             data_schema=self.add_suggested_values_to_schema(
-                data_schema=STEP_USER_TOPIC_SCHEMA, suggested_values=user_input
+                # GA4: use new topic_schema
+                data_schema=self._topic_schema(),
+                suggested_values=user_input,
             ),
             errors=errors,
         )
@@ -495,10 +519,16 @@ class TopicSubentryFlowHandler(ConfigSubentryFlow):
         subentry_data = entry.subentries[subentry.subentry_id].data
 
         if user_input is not None:
+            # GA4: store category from user input
+            category = clean_category(user_input.get(CONF_CATEGORY))
             return self.async_update_and_abort(
                 entry=entry,
                 subentry=subentry,
+                # GA4: apply category to topic name
+                title=apply_category(subentry.title, category, get_category(subentry)),
+                # GA4: add category to to data fields
                 data_updates={
+                    CONF_CATEGORY: category,
                     CONF_PRIORITY: user_input.get(CONF_PRIORITY),
                     CONF_TAGS: user_input.get(CONF_TAGS),
                     CONF_TITLE: user_input.get(CONF_TITLE),
@@ -509,140 +539,9 @@ class TopicSubentryFlowHandler(ConfigSubentryFlow):
         return self.async_show_form(
             step_id="reconfigure",
             data_schema=self.add_suggested_values_to_schema(
-                data_schema=TOPIC_FILTER_SCHEMA,
+                # GA4: extend topic schema with category options
+                data_schema=TOPIC_FILTER_SCHEMA.extend(self._category_field()),
                 suggested_values=subentry_data,
             ),
-            description_placeholders={CONF_TOPIC: subentry_data[CONF_TOPIC]},
-        )
-
-
-# GROUP ASSIGNMENT 3 VERTICAL SLICE
-CATEGORY_FILTER_SCHEMA = probatio.Schema(
-    {
-        probatio.Optional(CONF_PRIORITY): SelectSelector(
-            SelectSelectorConfig(
-                multiple=True,
-                options=["5", "4", "3", "2", "1"],
-                mode=SelectSelectorMode.DROPDOWN,
-                translation_key="priority",
-            )
-        ),
-        probatio.Optional(CONF_TAGS): TextSelector(
-            TextSelectorConfig(
-                type=TextSelectorType.TEXT,
-                multiple=True,
-            ),
-        ),
-        probatio.Optional(CONF_TITLE): str,
-        probatio.Optional(CONF_MESSAGE): str,
-    }
-)
-
-
-STEP_USER_CATEGORY_SCHEMA = probatio.Schema(
-    {
-        probatio.Required(CONF_CATEGORY): str,
-        # Name field is no longer allowed in config flow schemas
-        # pylint: disable-next=home-assistant-config-flow-name-field
-        probatio.Optional(CONF_NAME): str,
-        probatio.Required(SECTION_FILTER): data_entry_flow.section(
-            CATEGORY_FILTER_SCHEMA,
-            {"collapsed": True},
-        ),
-    }
-)
-
-RE_CATEGORY = re.compile("^[-_a-zA-Z0-9]{1,64}$")
-
-
-class CategorySubentryFlowHandler(ConfigSubentryFlow):
-    """Handle subentry flow for adding and modifying a category."""
-
-    async def async_step_user(
-        self, user_input: dict[str, Any] | None = None
-    ) -> SubentryFlowResult:
-        """User flow to add a new category."""
-
-        return self.async_show_menu(
-            step_id="user",
-            menu_options=["add_category", "generate_category"],
-        )
-
-    # WE DO NOT NEED GENERATE CATEGORY (RANDOM GENERATION)
-    # async def async_step_generate_category(
-    #     self, user_input: dict[str, Any] | None = None
-    # ) -> SubentryFlowResult:
-    #     """User flow to add a new category."""
-    #     category = "".join(
-    #         random.choices(
-    #             string.ascii_lowercase + string.ascii_uppercase + string.digits,
-    #             k=16,
-    #         )
-    #     )
-    #     return self.async_show_form(
-    #         step_id="add_category",
-    #         data_schema=self.add_suggested_values_to_schema(
-    #             data_schema=STEP_USER_CATEGORY_SCHEMA,
-    #             suggested_values={CONF_CATEGORY: category},
-    #         ),
-    #     )
-
-    async def async_step_add_category(
-        self, user_input: dict[str, Any] | None = None
-    ) -> SubentryFlowResult:
-        """User flow to add a new category."""
-        config_entry = self._get_entry()
-        errors: dict[str, str] = {}
-
-        if user_input is not None:
-            if not RE_CATEGORY.match(user_input[CONF_CATEGORY]):
-                errors["base"] = "invalid_category"
-            else:
-                for existing_subentry in config_entry.subentries.values():
-                    if existing_subentry.unique_id == user_input[CONF_CATEGORY]:
-                        return self.async_abort(reason="already_configured")
-
-                return self.async_create_entry(
-                    title=user_input.get(CONF_NAME, user_input[CONF_CATEGORY]),
-                    data={
-                        CONF_CATEGORY: user_input[CONF_CATEGORY],
-                        **user_input[SECTION_FILTER],
-                    },
-                    unique_id=user_input[CONF_CATEGORY],
-                )
-        return self.async_show_form(
-            step_id="add_category",
-            data_schema=self.add_suggested_values_to_schema(
-                data_schema=STEP_USER_CATEGORY_SCHEMA, suggested_values=user_input
-            ),
-            errors=errors,
-        )
-
-    async def async_step_reconfigure(
-        self, user_input: dict[str, Any] | None = None
-    ) -> SubentryFlowResult:
-        """Reconfigure flow to modify an existing category."""
-        entry = self._get_entry()
-        subentry = self._get_reconfigure_subentry()
-        subentry_data = entry.subentries[subentry.subentry_id].data
-
-        if user_input is not None:
-            return self.async_update_and_abort(
-                entry=entry,
-                subentry=subentry,
-                data_updates={
-                    CONF_PRIORITY: user_input.get(CONF_PRIORITY),
-                    CONF_TAGS: user_input.get(CONF_TAGS),
-                    CONF_TITLE: user_input.get(CONF_TITLE),
-                    CONF_MESSAGE: user_input.get(CONF_MESSAGE),
-                },
-            )
-
-        return self.async_show_form(
-            step_id="reconfigure",
-            data_schema=self.add_suggested_values_to_schema(
-                data_schema=CATEGORY_FILTER_SCHEMA,
-                suggested_values=subentry_data,
-            ),
-            description_placeholders={CONF_CATEGORY: subentry_data[CONF_CATEGORY]},
+            description_placeholders={"topic": subentry_data[CONF_TOPIC]},
         )
