@@ -98,10 +98,12 @@
       "step": {
         "add_topic": {
           "data": {
+            "category": "Category",
             "name": "Display name",
             "topic": "[%key:component::ntfy::common::topic%]"
           },
           "data_description": {
+            "category": "Optional. Group topics by category, e.g. Alerts or Family. The category is shown as a prefix in the topic's name so you can search and sort by it. Pick an existing category or type a new one.",
             "name": "Set an alternative name to display instead of the topic name. This helps identify topics with complex or hard-to-read names more easily.",
             "topic": "Enter the name of the topic you want to use for notifications. Topics may not be password-protected, so choose a name that's not easy to guess."
           },
@@ -128,12 +130,14 @@
         },
         "reconfigure": {
           "data": {
+            "category": "[%key:component::ntfy::config_subentries::topic::step::add_topic::data::category%]",
             "filter_message": "[%key:component::ntfy::config_subentries::topic::step::add_topic::sections::filter::data::filter_message%]",
             "filter_priority": "[%key:component::ntfy::config_subentries::topic::step::add_topic::sections::filter::data::filter_priority%]",
             "filter_tags": "[%key:component::ntfy::config_subentries::topic::step::add_topic::sections::filter::data::filter_tags%]",
             "filter_title": "[%key:component::ntfy::config_subentries::topic::step::add_topic::sections::filter::data::filter_title%]"
           },
           "data_description": {
+            "category": "[%key:component::ntfy::config_subentries::topic::step::add_topic::data_description::category%]",
             "filter_message": "[%key:component::ntfy::config_subentries::topic::step::add_topic::sections::filter::data_description::filter_message%]",
             "filter_priority": "[%key:component::ntfy::config_subentries::topic::step::add_topic::sections::filter::data_description::filter_priority%]",
             "filter_tags": "[%key:component::ntfy::config_subentries::topic::step::add_topic::sections::filter::data_description::filter_tags%]",
