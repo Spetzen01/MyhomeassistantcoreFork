@@ -1,6 +1,7 @@
 """GA4: Category module with implementation for category behaviour."""
 
 from collections.abc import Mapping
+from typing import Any
 
 import probatio
 
@@ -33,6 +34,32 @@ def existing_categories(subentries: Mapping[str, ConfigSubentry]) -> list[str]:
         {category for sub in subentries.values() if (category := get_category(sub))},
         key=str.casefold,
     )
+
+
+def resolve_category(
+    value: str | None, subentries: Mapping[str, ConfigSubentry]
+) -> str | None:
+    """Return the cleaned category, reusing the spelling of an existing one.
+
+    Matching is case-insensitive.
+    """
+    if (category := clean_category(value)) is None:
+        return None
+    for existing in existing_categories(subentries):
+        if existing.casefold() == category.casefold():
+            return existing
+    return category
+
+
+def with_category(data: dict[str, Any], category: str | None) -> dict[str, Any]:
+    """Return topic data with the category set, or without the key if none.
+
+    Help existing topic behaviour and tests stay unchanged (in our GA3, EC1.3).
+    """
+    data = {key: value for key, value in data.items() if key != CONF_CATEGORY}
+    if category:
+        data[CONF_CATEGORY] = category
+    return data
 
 
 def apply_category(

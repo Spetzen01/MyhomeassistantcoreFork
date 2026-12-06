@@ -2,8 +2,8 @@
 
 from collections.abc import Mapping
 import logging
+import random
 import re
-import secrets
 import string
 from typing import TYPE_CHECKING, Any, override
 
@@ -49,9 +49,10 @@ from homeassistant.helpers.selector import (
 from .category import (
     apply_category,
     category_field,
-    clean_category,
     existing_categories,
     get_category,
+    resolve_category,
+    with_category,
 )
 from .const import (
     CONF_CATEGORY,
@@ -397,7 +398,6 @@ class NtfyConfigFlow(ConfigFlow, domain=DOMAIN):
                     },
                 )
         if entry.data[CONF_USERNAME]:
-            # pylint: disable-next=home-assistant-step_id-match-method
             return self.async_show_form(
                 step_id="reconfigure_user",
                 data_schema=self.add_suggested_values_to_schema(
@@ -432,14 +432,12 @@ class NtfyConfigFlow(ConfigFlow, domain=DOMAIN):
 class TopicSubentryFlowHandler(ConfigSubentryFlow):
     """Handle subentry flow for adding and modifying a topic."""
 
-    """ GA4: Return the add topic schema including the category field."""
-
     def _topic_schema(self) -> probatio.Schema:
+        """GA4: Return the add topic schema including the category field."""
         return STEP_USER_TOPIC_SCHEMA.extend(self._category_field())
 
-    """ GA4: Return the category field, suggesting categories already in use."""
-
     def _category_field(self) -> dict[probatio.Optional, Any]:
+        """GA4: Return the category field, suggesting categories already in use."""
         return category_field(existing_categories(self._get_entry().subentries))
 
     async def async_step_user(
@@ -457,13 +455,15 @@ class TopicSubentryFlowHandler(ConfigSubentryFlow):
     ) -> SubentryFlowResult:
         """User flow to add a new topic."""
         topic = "".join(
-            secrets.choice(string.ascii_letters + string.digits) for _ in range(16)
+            random.choices(
+                string.ascii_lowercase + string.ascii_uppercase + string.digits,
+                k=16,
+            )
         )
-        # pylint: disable-next=home-assistant-step_id-match-method
-        """GA4: use new topic_schema."""
         return self.async_show_form(
             step_id="add_topic",
             data_schema=self.add_suggested_values_to_schema(
+                # GA4: use new topic_schema.
                 data_schema=self._topic_schema(),
                 suggested_values={CONF_TOPIC: topic},
             ),
@@ -484,25 +484,27 @@ class TopicSubentryFlowHandler(ConfigSubentryFlow):
                     if existing_subentry.unique_id == user_input[CONF_TOPIC]:
                         return self.async_abort(reason="already_configured")
 
-                """ GA4: store category from user input."""
-                category = clean_category(user_input.get(CONF_CATEGORY))
-                """ GA4: apply category to topic name."""
-                """ GA4: add category to to data fields."""
+                # GA4: store category from user input.
+                category = resolve_category(
+                    user_input.get(CONF_CATEGORY), config_entry.subentries
+                )
                 return self.async_create_entry(
+                    # GA4: apply category to topic name.
                     title=apply_category(
                         user_input.get(CONF_NAME, user_input[CONF_TOPIC]), category
                     ),
+                    # GA4: add category to to data fields.
                     data={
                         CONF_TOPIC: user_input[CONF_TOPIC],
-                        CONF_CATEGORY: category,
+                        **with_category({}, category),
                         **user_input[SECTION_FILTER],
                     },
                     unique_id=user_input[CONF_TOPIC],
                 )
-        """ GA4: use new topic_schema."""
         return self.async_show_form(
             step_id="add_topic",
             data_schema=self.add_suggested_values_to_schema(
+                # GA4: use new topic_schema.
                 data_schema=self._topic_schema(),
                 suggested_values=user_input,
             ),
@@ -518,27 +520,30 @@ class TopicSubentryFlowHandler(ConfigSubentryFlow):
         subentry_data = entry.subentries[subentry.subentry_id].data
 
         if user_input is not None:
-            """ GA4: store category from user input."""
-            category = clean_category(user_input.get(CONF_CATEGORY))
-            """ GA4: apply category to topic name."""
-            """ GA4: add category to to data fields."""
+            # GA4: store category from user input.
+            category = resolve_category(user_input.get(CONF_CATEGORY), entry.subentries)
             return self.async_update_and_abort(
                 entry=entry,
                 subentry=subentry,
+                # GA4: apply category to topic name.
                 title=apply_category(subentry.title, category, get_category(subentry)),
-                data_updates={
-                    CONF_CATEGORY: category,
-                    CONF_PRIORITY: user_input.get(CONF_PRIORITY),
-                    CONF_TAGS: user_input.get(CONF_TAGS),
-                    CONF_TITLE: user_input.get(CONF_TITLE),
-                    CONF_MESSAGE: user_input.get(CONF_MESSAGE),
-                },
+                # GA4: add category to to data fields.
+                data=with_category(
+                    {
+                        **subentry_data,
+                        CONF_PRIORITY: user_input.get(CONF_PRIORITY),
+                        CONF_TAGS: user_input.get(CONF_TAGS),
+                        CONF_TITLE: user_input.get(CONF_TITLE),
+                        CONF_MESSAGE: user_input.get(CONF_MESSAGE),
+                    },
+                    category,
+                ),
             )
 
-        """ GA4: extend topic schema with category options."""
         return self.async_show_form(
             step_id="reconfigure",
             data_schema=self.add_suggested_values_to_schema(
+                # GA4: extend topic schema with category options.
                 data_schema=TOPIC_FILTER_SCHEMA.extend(self._category_field()),
                 suggested_values=subentry_data,
             ),
