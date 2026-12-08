@@ -1,0 +1,42 @@
+============================= test session starts ==============================
+platform linux -- Python 3.14.5, pytest-9.0.3, pluggy-1.7.0
+rootdir: /workspaces/MyhomeassistantcoreFork
+configfile: pyproject.toml
+plugins: modbus-connection-4.12.1, typeguard-4.7.0, rerunfailures-16.0.1, socket-0.8.1, picked-0.5.1, pytest_freezer-0.4.9, aiohttp-1.1.1, cov-7.1.0, requests-mock-1.12.1, asyncio-1.4.0, sugar-1.1.1, respx-0.23.1, unordered-0.8.0, platformdirs-4.14.9, anyio-4.13.0, xdist-3.8.0, syrupy-6.0.0, timeout-2.4.0, github-actions-annotate-failures-0.4.2
+asyncio: mode=Mode.AUTO, debug=True, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collected 125 items
+
+tests/components/ntfy/test_category.py ..........................        [ 20%]
+tests/components/ntfy/test_category_integration.py .............         [ 31%]
+tests/components/ntfy/test_config_flow.py .............................  [ 54%]
+tests/components/ntfy/test_diagnostics.py ..                             [ 56%]
+tests/components/ntfy/test_event.py ...........                          [ 64%]
+tests/components/ntfy/test_init.py ..........                            [ 72%]
+tests/components/ntfy/test_notify.py ......                              [ 77%]
+tests/components/ntfy/test_sensor.py .                                   [ 78%]
+tests/components/ntfy/test_services.py ......................            [ 96%]
+tests/components/ntfy/test_update.py .....                               [100%]
+
+================================ tests coverage ================================
+_______________ coverage: platform linux, python 3.14.5-final-0 ________________
+
+Name                                           Stmts   Miss Branch BrPart  Cover   Missing
+------------------------------------------------------------------------------------------
+homeassistant/components/ntfy/__init__.py         54      0      2      0   100%
+homeassistant/components/ntfy/category.py         32      0     10      0   100%
+homeassistant/components/ntfy/config_flow.py     153      0     32      0   100%
+homeassistant/components/ntfy/const.py            13      0      0      0   100%
+homeassistant/components/ntfy/coordinator.py      68      0      0      0   100%
+homeassistant/components/ntfy/diagnostics.py       9      0      0      0   100%
+homeassistant/components/ntfy/entity.py           27      0      0      0   100%
+homeassistant/components/ntfy/event.py            74      0     18      6    93%   107->112, 125->132, 134->138, 140->144, 146->151, 154->167
+homeassistant/components/ntfy/notify.py           85      0     18      0   100%
+homeassistant/components/ntfy/repairs.py          20      1      4      1    92%   57
+homeassistant/components/ntfy/sensor.py           45      0      0      0   100%
+homeassistant/components/ntfy/services.py         60      0      2      0   100%
+homeassistant/components/ntfy/update.py           53      0      4      1    98%   72->exit
+------------------------------------------------------------------------------------------
+TOTAL                                            693      1     90      8    99%
+--------------------------- snapshot report summary ----------------------------
+48 snapshots passed.
+============================= 125 passed in 14.05s =============================

@@ -1,0 +1,10 @@
+ .pre-commit-config.yaml                            |   2 +-
+ homeassistant/components/ntfy/category.py          |  90 ++++
+ homeassistant/components/ntfy/config_flow.py       | 227 +++-----
+ homeassistant/components/ntfy/const.py             |   6 +-
+ homeassistant/components/ntfy/strings.json         |  41 +-
+ script/hassfest/requirements.py                    |   1 -
+ tests/components/ntfy/test_category.py             | 573 +++++++++++++++++++++
+ tests/components/ntfy/test_category_integration.py | 460 +++++++++++++++++
+ tests/components/ntfy/test_config_flow.py          | 223 --------
+ 9 files changed, 1197 insertions(+), 426 deletions(-)
